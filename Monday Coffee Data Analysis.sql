@@ -1,0 +1,347 @@
+-- Monday Coffee -- Data Analysis
+SELECT * 
+FROM CITY
+;
+SELECT *
+FROM PRODUCTS
+;
+SELECT *
+FROM CUSTOMERS
+;
+SELECT *
+FROM SALES
+;
+
+-- Reports & Data Analysis
+
+
+-- Q.1 Coffee Consumers Count
+-- How many people in each city are estimated to consume coffee, given that 25% of the population does?
+
+SELECT	
+	CITY_NAME,
+	ROUND(
+				(POPULATION * 0.25)/1000000
+			,2) AS COFFEE_CONSUMERS_IN_MILLIONS,
+        CITY_RANK
+FROM CITY
+ORDER BY 2 DESC
+;
+
+-- The top 5 cities that consume much coffee are listed below;
+-- 1. Delhi: 7.75 million
+-- 2. Mumbai: 5.1 million
+-- 3. Kolkata: 3.73 million
+-- 4. Bangalore: 3.08 million
+-- 5. Chennai: 2.78 million
+
+
+-- Q.2 Total Revenue From Coffee Sales
+-- What is the total revenue generated from coffee sales across all cities in the last quarter of 2023?
+
+SELECT 
+	SUM(TOTAL) AS TOTAL_REVENUE
+FROM SALES
+WHERE 	EXTRACT(YEAR FROM SALE_DATE) = 2023
+	AND EXTRACT(QUARTER FROM SALE_DATE) = 4
+;
+SELECT 
+	SUM(TOTAL) AS TOTAL_REVENUE
+FROM SALES
+WHERE 	SALE_DATE >= '2023-10-01'
+	AND SALE_DATE <= '2023-12-31'
+;
+SELECT 
+	CI.CITY_NAME, SUM(S.TOTAL) AS TOTAL_REVENUE
+FROM SALES AS S
+JOIN CUSTOMERS AS C
+ON S.CUSTOMER_ID = C.CUSTOMER_ID
+JOIN CITY AS CI
+ON C.CITY_ID = CI.CITY_ID
+WHERE S.SALE_DATE >= '2023-10-01' AND S.SALE_DATE <= '2023-12-31'
+GROUP BY CI.CITY_NAME
+ORDER BY 2 DESC
+;
+SELECT 
+	CI.CITY_NAME, SUM(TOTAL) AS TOTAL_REVENUE
+FROM SALES AS S
+JOIN CUSTOMERS AS C
+ON S.CUSTOMER_ID = C.CUSTOMER_ID
+JOIN CITY AS CI
+ON CI.CITY_ID = C.CITY_ID
+WHERE 	EXTRACT(YEAR FROM S.SALE_DATE) = 2023
+	AND EXTRACT(QUARTER FROM S.SALE_DATE) = 4
+GROUP BY CI.CITY_NAME
+ORDER BY 2 DESC
+;
+
+-- The top 5 cities with the highest revenue generated from coffee sales in the last quarter of 2023 are listed below;
+-- 1. Pune: 432.33k
+-- 2. Chennai: 302.5k
+-- 3. Bangalore: 270.78k
+-- 4. Jaipur: 248.58k
+-- 5. Delhi: 238.49k
+
+
+-- Q.3 Sales Count for Each Product
+-- How many unts of each coffee product have been sold?
+
+SELECT 
+	P.PRODUCT_NAME,
+    COUNT(S.SALE_ID) AS TOTAL_ORDER
+FROM PRODUCTS AS P
+LEFT JOIN SALES  AS S 
+ON P.PRODUCT_ID = S.PRODUCT_ID
+GROUP BY P.PRODUCT_NAME
+ORDER BY 2 DESC
+;
+SELECT 
+	P.PRODUCT_NAME,
+    COUNT(P.PRODUCT_ID) AS TOTAL_ORDER
+FROM PRODUCTS AS P
+JOIN SALES  AS S 
+ON P.PRODUCT_ID = S.PRODUCT_ID
+GROUP BY P.PRODUCT_NAME
+;
+
+
+-- Q.4 Average Sales Amount per City
+-- What is the average sales amount per customer in each city?
+
+SELECT 
+	CI.CITY_NAME, 
+    SUM(TOTAL) AS TOTAL_REVENUE,
+    COUNT(DISTINCT C.CUSTOMER_ID) AS TOTAL_CX,
+	ROUND(
+			SUM(TOTAL)/COUNT(DISTINCT C.CUSTOMER_ID)
+            ,2) AS AVG_S_PER_CX_IN_EACH_CI
+FROM SALES AS S
+JOIN CUSTOMERS AS C
+ON S.CUSTOMER_ID = C.CUSTOMER_ID
+JOIN CITY AS CI
+ON CI.CITY_ID = C.CITY_ID
+GROUP BY CI.CITY_NAME
+ORDER BY 2 DESC
+;
+
+
+-- Q.5 City Population and Coffee Consumer
+-- Provide a list of cities along with their populations and estimated coffee consumers.
+
+SELECT 
+	CITY_NAME, 
+	POPULATION,
+    ROUND(
+			(POPULATION * 0.25)/1000000
+			,2) AS COFFEE_CONSUMERS_IN_MILLIONS
+FROM CITY
+;
+WITH CITY_TABLE 
+AS
+(
+	SELECT 
+		CITY_NAME,
+		POPULATION,
+		ROUND(
+					(POPULATION * 0.25) / 1000000
+				,2) AS COFFEE_CONSUMER_IN_MILLIONS
+	FROM CITY
+),
+CUSTOMERS_TABLE 
+AS
+(
+	SELECT 
+		CI.CITY_NAME,
+		COUNT(DISTINCT C.CUSTOMER_ID) AS TOTAL_CX
+	FROM CUSTOMERS AS C
+	JOIN CITY AS CI
+	ON CI.CITY_ID = C.CITY_ID
+	GROUP BY CI.CITY_NAME
+)   
+ 
+SELECT
+	CT.CITY_NAME,
+    CIT.POPULATION,
+    CIT.COFFEE_CONSUMER_IN_MILLIONS,
+    CT.TOTAL_CX
+FROM CITY_TABLE AS CIT
+JOIN CUSTOMERS_TABLE AS CT
+ON CT.CITY_NAME = CIT.CITY_NAME
+;
+SELECT 
+	CI.CITY_NAME,
+    POPULATION,
+    ROUND(
+				(POPULATION * 0.25) / 1000000
+			,2) AS COFFEE_CONSUMER_IN_MILLIONS,
+			COUNT(DISTINCT C.CUSTOMER_ID) AS TOTAL_CX
+		FROM CUSTOMERS AS C
+		JOIN CITY AS CI
+		ON CI.CITY_ID = C.CITY_ID
+		GROUP BY 1, 2, 3
+;
+	
+-- Q.6 Top Selling Products by City
+-- What are the top 3 selling products in each city based on sales volume?
+SELECT *
+FROM
+(
+	SELECT 
+		CI.CITY_NAME, 
+		P.PRODUCT_NAME,
+		COUNT(S.SALE_ID) AS TOTAL_PRODUCT,
+        DENSE_RANK() OVER(PARTITION BY CI.CITY_NAME ORDER BY COUNT(S.SALE_ID) DESC) AS 'RANK'
+	FROM SALES AS S
+	JOIN CUSTOMERS AS C
+	ON S.CUSTOMER_ID = C.CUSTOMER_ID
+	JOIN CITY AS CI
+	ON CI.CITY_ID = C.CITY_ID
+	JOIN PRODUCTS AS P
+	ON P.PRODUCT_ID = S.PRODUCT_ID
+	GROUP BY CI.CITY_NAME, P.PRODUCT_NAME
+) AS T1
+WHERE 'RANK' <= 3
+;
+-- Q.7 Customer Segmentation by City
+-- How many unique customers are there in each city who have puchased coffee products?
+SELECT 
+	CI.CITY_NAME,
+    COUNT(DISTINCT S.CUSTOMER_ID) AS UNIQUE_CX
+FROM SALES AS S
+JOIN CUSTOMERS AS C
+ON C.CUSTOMER_ID = S.CUSTOMER_ID
+JOIN CITY AS CI
+ON CI.CITY_ID = C.CITY_ID
+GROUP BY CI.CITY_NAME
+;
+SELECT 
+	CI.CITY_NAME,
+    COUNT(DISTINCT S.CUSTOMER_ID) AS UNIQUE_CX
+FROM SALES AS S
+JOIN CUSTOMERS AS C
+ON C.CUSTOMER_ID = S.CUSTOMER_ID
+JOIN PRODUCTS AS P
+ON P.PRODUCT_ID = S.PRODUCT_ID
+JOIN CITY AS CI
+ON CI.CITY_ID = C.CITY_ID
+WHERE S.PRODUCT_ID <= 14 AND (S.PRODUCT_ID <> 6 AND S.PRODUCT_ID <> 7 AND S.PRODUCT_ID <> 10 AND S.PRODUCT_ID <> 12 AND S.PRODUCT_ID <> 14)
+GROUP BY CI.CITY_NAME
+;
+
+SELECT *
+FROM PRODUCTS
+WHERE PRODUCT_ID IN(1, 2, 3, 4, 5, 8, 9, 11, 13)
+;
+
+-- Q.8 Average Sale vs Rent
+-- Find each city and their average sale per customer and avg rent per customer?
+-- Conclusion Part
+SELECT 
+	CI.CITY_NAME,
+    CI.ESTIMATED_RENT,
+	COUNT(DISTINCT S.CUSTOMER_ID) AS TOTAL_CX,
+	ROUND(
+				SUM(S.TOTAL) / COUNT(DISTINCT S.CUSTOMER_ID)
+			,2) AS AVG_S_PER_CX,
+	ROUND(
+				CI.ESTIMATED_RENT / COUNT(DISTINCT S.CUSTOMER_ID)
+			,2) AS AVG_RNT_PER_CX
+FROM SALES AS S
+JOIN CUSTOMERS AS C
+ON C.CUSTOMER_ID = S.CUSTOMER_ID
+JOIN CITY AS CI
+ON CI.CITY_ID = C.CITY_ID
+GROUP BY CI.CITY_NAME, CI.ESTIMATED_RENT
+;
+
+
+-- Q.9 Monthly Sales Growth
+-- Sales growth rate: Calculate the percentage growth (or decline) in sales over different time
+
+WITH MONTHLY_SALES
+AS
+(
+	SELECT 
+		CI.CITY_NAME,
+		EXTRACT(MONTH FROM S.SALE_DATE) AS MONTH,
+		EXTRACT(YEAR FROM S.SALE_DATE) AS YEAR,
+		SUM(S.TOTAL) AS TOTAL_SALES
+	FROM SALES AS S
+	JOIN CUSTOMERS AS C
+	ON C.CUSTOMER_ID = S.CUSTOMER_ID
+	JOIN CITY AS CI
+	ON CI.CITY_ID = C.CITY_ID
+	GROUP BY CI.CITY_NAME, MONTH, YEAR 
+	ORDER BY 1, 3, 2
+),
+LAST_MONTH_SALES
+AS
+(
+	SELECT
+		CITY_NAME,
+		MONTH,
+		YEAR,
+		TOTAL_SALES AS CR_MONTH_SALES,
+        LAG(TOTAL_SALES, 1) OVER(PARTITION BY CITY_NAME ORDER BY CITY_NAME, YEAR, MONTH) AS LAST_MONTH_SALES
+	FROM MONTHLY_SALES
+)
+SELECT 
+	CITY_NAME,
+    MONTH,
+    YEAR,
+    CR_MONTH_SALES,
+    LAST_MONTH_SALES,
+    ROUND(
+				(CR_MONTH_SALES - LAST_MONTH_SALES)/ LAST_MONTH_SALES * 100
+			,2) AS GROWTH_RATIO
+    FROM LAST_MONTH_SALES 
+     WHERE LAST_MONTH_SALES IS NOT NULL
+    GROUP BY CITY_NAME, MONTH, YEAR
+    ;
+
+
+-- Q.10 Market Potential Analysis
+-- Identify top 3 city based on highest sales, return city name, total sale, total rent, total customers, estimated coffee consumers
+
+SELECT 
+	CI.CITY_NAME,
+    SUM(TOTAL) AS TOTAL_SALE,
+    CI.ESTIMATED_RENT AS TOTAL_RENT,
+	COUNT(DISTINCT S.CUSTOMER_ID) AS TOTAL_CX,
+    ROUND(
+				(POPULATION * 0.25)/ 1000000
+			,2) AS ESTIMATED_COFFEE_CONSUMERS_IN_MILLION,
+	ROUND(
+				SUM(S.TOTAL) / COUNT(DISTINCT S.CUSTOMER_ID)
+			,2) AS AVG_S_PER_CX,
+	ROUND(
+				CI.ESTIMATED_RENT / COUNT(DISTINCT S.CUSTOMER_ID)
+			,2) AS AVG_RNT_PER_CX
+FROM SALES AS S
+JOIN CUSTOMERS AS C
+ON C.CUSTOMER_ID = S.CUSTOMER_ID
+JOIN CITY AS CI
+ON CI.CITY_ID = C.CITY_ID
+GROUP BY CI.CITY_NAME, CI.ESTIMATED_RENT, ESTIMATED_COFFEE_CONSUMERS_IN_MILLION
+ORDER BY 2 DESC
+;
+
+
+/*
+-- Recomendation
+City 1: Pune
+	1.Average rent per customer is very low.
+	2.Highest total revenue.
+	3.Average sales per customer is also high.
+
+City 2: Delhi
+	1.Highest estimated coffee consumers at 7.7 million.
+	2.Highest total number of customers, which is 68.
+	3.Average rent per customer is 330 (still under 500).
+
+City 3: Jaipur
+	1.Highest number of customers, which is 69.
+	2.Average rent per customer is very low at 156.
+	3.Average sales per customer is better at 11.6k.
+
+
